@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>URLScope</title>
+<meta name="claude:search" content="URLScope is a small tool that takes a web link and explains it: it splits the address into parts, finds tracking parameters, strips them to give a cleaned link, and points out unusual signs like lookalike domains or hidden redirects. Everything runs in the browser and nothing is uploaded. Similar to a link checker, URL parser or tracking remover.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Spline+Sans+Mono:wght@400;500&display=swap">
+<style>
+:root{--bg:#e9efee;--panel:#f7faf9;--ink:#10222b;--dim:#6a7f86;--line:#cfdcda;--accent:#0d7c7e;--accent-ink:#fff;--warn:#b86e00;--warn-bg:#fbefd5;--bad:#b3391f;--bad-bg:#f9e1da;--ok-bg:#d8ece9;--c-scheme:#6a7f86;--c-sub:#7a4fb5;--c-dom:#0d7c7e;--c-path:#10222b;--c-q:#b86e00;--c-hash:#3c6fb0;
+color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c171c;--panel:#13242b;--ink:#e4efee;--dim:#8aa1a8;--line:#24404a;--accent:#3fc1bf;--accent-ink:#061d20;--warn:#f0b24a;--warn-bg:#3a2c10;--bad:#ff8a6c;--bad-bg:#3d1d15;--ok-bg:#12363a;--c-scheme:#8aa1a8;--c-sub:#b99af0;--c-dom:#3fc1bf;--c-path:#e4efee;--c-q:#f0b24a;--c-hash:#7fb0f0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0c171c;--panel:#13242b;--ink:#e4efee;--dim:#8aa1a8;--line:#24404a;--accent:#3fc1bf;--accent-ink:#061d20;--warn:#f0b24a;--warn-bg:#3a2c10;--bad:#ff8a6c;--bad-bg:#3d1d15;--ok-bg:#12363a;--c-scheme:#8aa1a8;--c-sub:#b99af0;--c-dom:#3fc1bf;--c-path:#e4efee;--c-q:#f0b24a;--c-hash:#7fb0f0;color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:400 16px/1.55 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif}
+.mono{font-family:"Spline Sans Mono",ui-monospace,Menlo,Consolas,monospace}
+main{max-width:820px;margin:0 auto;padding:44px 20px 70px}
+h1{font-size:clamp(2.4rem,7vw,4rem);line-height:1;margin:0 0 14px;font-weight:800;letter-spacing:-.03em}
+h1 span{display:inline-block;border-bottom:.09em solid var(--accent)}
+.lede{max-width:54ch;color:var(--dim);margin:0 0 30px;font-size:1.08rem}
+.box{display:flex;gap:10px;flex-wrap:wrap}
+.box input{flex:1 1 280px;min-width:0;padding:15px 16px;font:500 .95rem "Spline Sans Mono",ui-monospace,monospace;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-radius:12px}
+.box input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.box input::placeholder{color:var(--dim)}
+.btn{font:600 1rem "Bricolage Grotesque",system-ui,sans-serif;padding:14px 24px;border-radius:12px;border:2px solid var(--accent);background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:transparent;color:var(--accent);border-color:var(--line);padding:8px 14px;font-size:.88rem;border-radius:9px}
+.btn.ghost:hover{border-color:var(--accent)}
+.hint{margin:12px 0 0;font-size:.88rem;color:var(--dim)}
+.hint button{background:none;border:0;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer;padding:0}
+.err{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--bad-bg);color:var(--bad);font-size:.95rem}
+#scan,#out{margin-top:34px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
+#scan .card{padding:34px 22px 26px;overflow:hidden}
+.scanurl{font:500 clamp(.95rem,3.4vw,1.35rem)/1.6 "Spline Sans Mono",ui-monospace,monospace;word-break:break-all}
+.scanurl i{font-style:normal;display:inline-block;opacity:.16;animation:lit .5s ease-out forwards;animation-delay:var(--d)}
+@keyframes lit{0%{opacity:.16;color:var(--dim)}45%{opacity:1;color:var(--accent);transform:translateY(-3px)}100%{opacity:1;color:var(--ink);transform:none}}
+.track{height:4px;border-radius:4px;background:var(--line);margin:24px 0 12px;overflow:hidden}
+.track b{display:block;height:100%;width:0;background:var(--accent);border-radius:4px;animation:fill var(--dur,1.5s) cubic-bezier(.5,.1,.3,1) forwards}
+@keyframes fill{to{width:100%}}
+.status{font-size:.92rem;color:var(--dim);min-height:1.4em}
+.verdict{display:flex;gap:14px;align-items:flex-start;padding:18px 20px;border-radius:14px;background:var(--ok-bg);margin-bottom:18px;animation:rise .45s ease-out}
+.verdict.warn{background:var(--warn-bg)}.verdict.bad{background:var(--bad-bg)}
+.verdict h2{margin:0 0 2px;font-size:1.25rem;letter-spacing:-.01em}
+.verdict p{margin:0;font-size:.95rem}
+.dot{flex:none;width:14px;height:14px;border-radius:50%;margin-top:7px;background:var(--accent)}
+.warn .dot{background:var(--warn)}.bad .dot{background:var(--bad)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.card+.card,.verdict+.card{margin-top:14px}
+h3{margin:0 0 12px;font-size:1.05rem;font-weight:600}
+.seg{font:500 .95rem/1.8 "Spline Sans Mono",ui-monospace,monospace;word-break:break-all}
+.seg .s{color:var(--c-scheme)}.seg .u{color:var(--bad);text-decoration:underline wavy}.seg .sub{color:var(--c-sub)}.seg .dom{color:var(--c-dom);font-weight:500;background:var(--ok-bg);border-radius:4px;padding:0 3px}.seg .p{color:var(--c-path)}.seg .q{color:var(--c-q)}.seg .t{color:var(--bad);text-decoration:line-through}.seg .h{color:var(--c-hash)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:.82rem;color:var(--dim)}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:currentColor}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 20px;margin:0;font-size:.95rem}
+dt{color:var(--dim)}dd{margin:0;word-break:break-all}
+dd.mono{font-size:.88rem}
+ul.list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+ul.list li{padding:12px 14px;border-radius:10px;border-left:4px solid var(--warn);background:var(--warn-bg);font-size:.95rem}
+ul.list li.bad{border-color:var(--bad);background:var(--bad-bg)}
+ul.list li.info{border-color:var(--line);background:transparent;border:1px solid var(--line);border-left:4px solid var(--dim)}
+ul.list strong{display:block;font-weight:600}
+.trk-row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.trk-row:last-child{border:0}.trk-row span:last-child{color:var(--dim);text-align:right}
+.clean{padding:14px;border-radius:10px;background:var(--bg);border:1px solid var(--line);word-break:break-all;font-size:.92rem;margin-bottom:12px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.muted{color:var(--dim);font-size:.9rem;margin:0}
+.foot{margin-top:40px;font-size:.85rem;color:var(--dim);max-width:60ch}
+@media (max-width:520px){dl{grid-template-columns:1fr;gap:2px}dt{margin-top:8px}}
+@media (prefers-reduced-motion:reduce){.scanurl i{animation-duration:.01s;animation-delay:0s!important}.track b{animation-duration:.2s!important}.verdict{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>URL<span>Scope</span></h1>
+<p class="lede">Paste a link and see what it is made of before you open it. You get the parts, the tracking junk, and anything that looks off.</p>
+<form id="f" class="box" autocomplete="off">
+<input id="in" type="text" inputmode="url" spellcheck="false" placeholder="Paste a link here" aria-label="Link to check">
+<button class="btn" type="submit">Scan link</button>
+</form>
+<p class="hint">No link handy? <button type="button" id="ex">Try an example</button>. Nothing you paste leaves this page.</p>
+<div id="err" role="alert"></div>
+<section id="scan" hidden aria-live="polite"><div class="card"><div class="scanurl" id="su"></div><div class="track"><b id="bar"></b></div><div class="status" id="st"></div></div></section>
+<section id="out" hidden></section>
+<p class="foot">URLScope reads the text of a link. It never visits it, so it can’t tell you what is on the page. A link with no warning signs can still be a bad one, and an odd-looking link can be fine. If you have doubts, don’t sign in or pay on the page.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TRACK_EXACT={fbclid:"Facebook click ID",gclid:"Google Ads click ID",gbraid:"Google Ads (app) ID",wbraid:"Google Ads (web-to-app) ID",dclid:"Google Display click ID",msclkid:"Microsoft Ads click ID",yclid:"Yandex click ID",twclid:"X (Twitter) click ID",ttclid:"TikTok click ID",li_fat_id:"LinkedIn tracking ID",igshid:"Instagram share ID",igsh:"Instagram share ID",mc_eid:"Mailchimp recipient ID",mc_cid:"Mailchimp campaign ID",_ga:"Google Analytics ID",_gl:"Google cross-site link ID",_hsenc:"HubSpot tracking",_hsmi:"HubSpot tracking",mkt_tok:"Marketo tracking",vero_id:"Vero tracking",wickedid:"Wicked Reports ID",srsltid:"Google Shopping ID",ref_src:"X (Twitter) referrer",ref_url:"Referrer",s_cid:"Adobe campaign ID",cmpid:"Campaign ID",spm:"Alibaba/Taobao tracking",si:"Share tracking ID",pp:"Share tracking",fb_action_ids:"Facebook tracking",fb_source:"Facebook tracking",oly_enc_id:"Omeda tracking",oly_anon_id:"Omeda tracking",_openstat:"Openstat tracking",trk:"LinkedIn tracking",trkcampaign:"LinkedIn tracking",ocid:"Microsoft tracking",cvid:"Bing tracking"};
+const TRACK_PREFIX=[["utm_","Campaign tag (UTM)"],["pk_","Matomo campaign tag"],["mtm_","Matomo campaign tag"],["hsa_","HubSpot Ads tracking"],["itm_","Internal campaign tag"]];
+const SHORT=["bit.ly","t.co","tinyurl.com","goo.gl","ow.ly","is.gd","buff.ly","rebrand.ly","cutt.ly","shorturl.at","lnkd.in","t.ly","rb.gy","tiny.cc","v.gd"];
+const RISKY_TLD=["zip","mov","tk","ml","ga","cf","gq","click","country","gdn","work","support","loan","top","icu","cfd","sbs"];
+const BRANDS=["paypal","google","apple","microsoft","amazon","facebook","instagram","whatsapp","netflix","binance","coinbase","dropbox","linkedin","airtel","mpamba","standardbank","nbs","fdh"];
+const REDIR=["url","redirect","redirect_uri","redirect_url","next","target","dest","destination","goto","return","returnto","continue","u","link","r"];
+const SLD=["co.uk","org.uk","ac.uk","gov.uk","com.au","co.nz","co.jp","co.za","com.br","co.in","com.cn","com.ng","co.ke","com.mw","co.mw","org.mw","ac.mw","gov.mw"];
+function trackInfo(k){const l=k.toLowerCase();if(TRACK_EXACT[l])return TRACK_EXACT[l];for(const[p,n]of TRACK_PREFIX)if(l.startsWith(p))return n;return null}
+function analyze(raw){
+let s=raw.trim();if(!s)return{error:"Paste a link first."};
+if(/\s/.test(s))return{error:"That has spaces in it, so it isn’t a single link. Paste just the address."};
+let assumed=false;
+if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)&&!/^(javascript|data|mailto|tel|file):/i.test(s)){s="https://"+s;assumed=true}
+let u;try{u=new URL(s)}catch(e){return{error:"That doesn’t look like a web address. Check it for typos and try again."}}
+const r={raw,url:s,u,assumed,flags:[],tracking:[],kept:[]};
+const proto=u.protocol.replace(":","");
+if(!/^https?$/.test(proto)){r.flags.push(["bad","Not a normal web link","This starts with “"+proto+":” instead of http or https. Links like this can run code or open files rather than load a page."]);r.host="";r.parts={proto};return r}
+const host=u.hostname,rawHost=(s.match(/^[a-z]+:\/\/(?:[^\/?#@]*@)?([^\/?#:]*)/i)||[])[1]||host;
+const isIP=/^\d{1,3}(\.\d{1,3}){3}$/.test(host)||host.includes(":");
+let sub="",dom=host,tld="";
+if(!isIP){const p=host.split(".");const l2=p.slice(-2).join(".");const n=SLD.includes(l2)?3:2;dom=p.slice(-n).join(".");sub=p.slice(0,-n).join(".");tld=p[p.length-1]}
+r.host=host;r.isIP=isIP;r.parts={proto,sub,dom,tld,user:u.username,port:u.port,path:u.pathname,hash:u.hash};
+r.domName=dom.split(".")[0];
+const F=(l,t,d)=>r.flags.push([l,t,d]);
+if(proto==="http")F("warn","No encryption","The link uses http, not https. Anything typed on that page, including passwords, can be read by others on the network.");
+if(u.username||/^[a-z]+:\/\/[^\/?#]*@/i.test(s))F("bad","Text before an @ sign","Everything before the @ is ignored when the link opens. Scammers put a trusted name there so the real destination, "+host+", is easy to miss.");
+if(isIP)F("warn","Raw IP address instead of a name","Normal sites use a domain name. A bare number is common for temporary or throwaway servers.");
+if(/[^\x00-\x7f]/.test(rawHost)||host.split(".").some(x=>x.startsWith("xn--")))F("bad","Lookalike characters in the domain","The domain uses non-English letters or punycode (xn--). Some of these look identical to Latin letters, for example a Cyrillic “а” in place of “a”. Real address: "+host);
+if(sub&&sub.split(".").length>=3)F("warn","Many subdomains","There are "+sub.split(".").length+" layers before the main domain. Long chains can push the real domain out of view on a small screen.");
+if((host.match(/-/g)||[]).length>=3)F("warn","Lots of hyphens in the domain","Domains like secure-login-update-account.com are a common pattern in fake pages.");
+if(RISKY_TLD.includes(tld))F("warn","Ending that gets abused a lot","“."+tld+"” is cheap or free to register, and shows up often in spam and phishing. Plenty of honest sites use it too.");
+if(SHORT.includes(dom)||SHORT.includes(host))F("warn","Link shortener","The real destination is hidden behind "+dom+". You can’t see where this goes until it’s opened.");
+const hp=(host+decodeURIComponent((()=>{try{return u.pathname}catch(e){return""}})())).toLowerCase();
+for(const b of BRANDS){if(hp.includes(b)&&!r.domName.toLowerCase().includes(b)&&!isIP){F("bad","Mentions “"+b+"” but the domain isn’t "+b,"The name appears in the link, but the site belongs to "+dom+". That is the usual setup for a fake login page.");break}}
+if(u.port&&!["80","443"].includes(u.port))F("warn","Unusual port","The link points to port "+u.port+". Most public sites don’t need one.");
+if(s.length>200)F("info","Very long link","It is "+s.length+" characters. Long links often carry a lot of tracking data, and sometimes hide the odd part in the middle.");
+if((s.match(/%[0-9a-f]{2}/gi)||[]).length>=8)F("warn","Heavy percent-encoding","Lots of %XX codes can hide what is really in the link. It is also normal for non-English text.");
+if(/\/\/+/.test(u.pathname))F("info","Double slashes in the path","Usually harmless, but sometimes a sign of a sloppy or auto-generated link.");
+/\.(exe|scr|msi|apk|bat|js|jar|zip|iso|dmg)$/i.test(u.pathname)&&F("warn","Points to a downloadable file","The path ends in a file type that can install or run software. Only open it if you were expecting it.");
+u.searchParams.forEach((v,k)=>{const t=trackInfo(k);if(t)r.tracking.push([k,v,t]);else r.kept.push([k,v]);
+if(REDIR.includes(k.toLowerCase())&&/^(https?:)?\/\//i.test(v)||/^https?%3a/i.test(v))F("warn","Redirect inside the link","The “"+k+"” value holds another address ("+(v.length>70?v.slice(0,70)+"…":v)+"). The page may send you there after it loads.")});
+const c=new URL(s);r.tracking.forEach(([k])=>c.searchParams.delete(k));
+r.clean=c.toString().replace(/\?$/,"");
+return r}
+function segHTML(r){
+const p=r.parts;if(!r.host)return'<span class="s">'+esc(r.url)+'</span>';
+const u=r.u;let h='<span class="s">'+esc(p.proto)+'://</span>';
+if(p.user)h+='<span class="u">'+esc(p.user+(u.password?":"+u.password:""))+'@</span>';
+if(p.sub)h+='<span class="sub">'+esc(p.sub)+'.</span>';
+h+='<span class="dom">'+esc(p.dom)+'</span>';
+if(p.port)h+='<span class="s">:'+esc(p.port)+'</span>';
+h+='<span class="p">'+esc(p.path)+'</span>';
+if(u.search){const parts=[];u.searchParams.forEach((v,k)=>parts.push([k,v]));
+h+='<span class="s">?</span>'+parts.map(([k,v])=>'<span class="'+(trackInfo(k)?"t":"q")+'">'+esc(k+"="+v)+'</span>').join('<span class="s">&amp;</span>')}
+if(p.hash)h+='<span class="h">'+esc(p.hash)+'</span>';
+return h}
+function textReport(r){
+let t="URLScope report\nLink: "+r.url+"\n";
+if(r.host){t+="Domain: "+r.parts.dom+(r.parts.sub?" (subdomain: "+r.parts.sub+")":"")+"\nProtocol: "+r.parts.proto+"\nPath: "+r.parts.path+"\n";
+t+="Tracking parameters: "+(r.tracking.length?r.tracking.map(x=>x[0]).join(", "):"none found")+"\nCleaned link: "+r.clean+"\n"}
+t+="Things worth a look: "+(r.flags.length?"\n"+r.flags.map(f=>"- "+f[1]+": "+f[2]).join("\n"):"none spotted (this does not mean the link is safe)")+"\n";return t}
+function render(r){
+const n=r.flags.filter(f=>f[0]!=="info").length,bad=r.flags.some(f=>f[0]==="bad");
+const cls=bad?"bad":n?"warn":"";
+const title=bad?"Be careful with this one":n?n+(n>1?" things":" thing")+" worth a look":"Nothing unusual spotted";
+const sub=bad?"Some parts of this link match common scam patterns. Read the notes below before you open it.":n?"These aren’t proof of anything, but check them against where you expected the link to go.":"That only means the text of the link looks ordinary. It doesn’t mean the page is safe.";
+let h='<div class="verdict '+cls+'"><span class="dot"></span><div><h2>'+title+'</h2><p>'+sub+'</p></div></div>';
+h+='<div class="card"><h3>How the link is built</h3><div class="seg">'+segHTML(r)+'</div>';
+if(r.host)h+='<div class="legend"><span style="color:var(--c-dom)">main domain</span><span style="color:var(--c-sub)">subdomain</span><span style="color:var(--c-path)">path</span><span style="color:var(--c-q)">query</span><span style="color:var(--bad)">tracking</span></div>';
+h+='</div>';
+if(r.host){const p=r.parts;
+h+='<div class="card"><h3>Parts</h3><dl><dt>Protocol</dt><dd>'+esc(p.proto)+(r.assumed?' <span style="color:var(--dim)">(assumed, you left it out)</span>':"")+'</dd><dt>Domain</dt><dd class="mono">'+esc(p.dom)+'</dd><dt>Subdomain</dt><dd class="mono">'+(p.sub?esc(p.sub):"none")+'</dd><dt>Port</dt><dd>'+(p.port||"default")+'</dd><dt>Path</dt><dd class="mono">'+esc(p.path)+'</dd><dt>Query items</dt><dd>'+(r.tracking.length+r.kept.length)+'</dd><dt>Fragment</dt><dd class="mono">'+(p.hash?esc(p.hash):"none")+'</dd></dl></div>'}
+h+='<div class="card"><h3>Warning signs</h3>'+(r.flags.length?'<ul class="list">'+r.flags.map(f=>'<li class="'+f[0]+'"><strong>'+esc(f[1])+'</strong>'+esc(f[2])+'</li>').join("")+'</ul>':'<p class="muted">None of the usual red flags showed up in the address.</p>')+'</div>';
+if(r.host){h+='<div class="card"><h3>Tracking</h3>'+(r.tracking.length?r.tracking.map(([k,v,t])=>'<div class="trk-row"><span class="mono">'+esc(k)+'</span><span>'+esc(t)+'</span></div>').join(""):'<p class="muted">No known tracking parameters in this link.</p>')+'</div>';
+h+='<div class="card"><h3>Cleaned link</h3><div class="clean mono" id="cl">'+esc(r.clean)+'</div><div class="acts"><button class="btn ghost" data-c="clean">Copy cleaned link</button><button class="btn ghost" data-c="report">Copy analysis</button></div></div>'}
+else h+='<div class="card"><div class="acts"><button class="btn ghost" data-c="report">Copy analysis</button></div></div>';
+const o=$("#out");o.innerHTML=h;o.hidden=false;
+o.querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{const txt=b.dataset.c==="clean"?r.clean:textReport(r),old=b.textContent;
+try{await navigator.clipboard.writeText(txt)}catch(e){const t=document.createElement("textarea");t.value=txt;document.body.appendChild(t);t.select();try{document.execCommand("copy")}catch(_){}t.remove()}
+b.textContent="Copied";setTimeout(()=>b.textContent=old,1400)})}
+let busy=false;
+function go(raw){
+if(busy)return;$("#err").innerHTML="";const r=analyze(raw);
+if(r.error){$("#err").innerHTML='<div class="err">'+esc(r.error)+'</div>';$("#out").hidden=true;return}
+busy=true;$("#out").hidden=true;
+const reduce=matchMedia("(prefers-reduced-motion:reduce)").matches,dur=reduce?350:1700;
+const shown=r.url.length>110?r.url.slice(0,110)+"…":r.url,step=Math.max(6,(dur*.8)/shown.length);
+$("#su").innerHTML=[...shown].map((c,i)=>'<i style="--d:'+Math.round(i*step)+'ms">'+(c===" "?"&nbsp;":esc(c))+'</i>').join("");
+const bar=$("#bar");bar.style.setProperty("--dur",dur+"ms");bar.style.animation="none";bar.offsetWidth;bar.style.animation="";
+$("#scan").hidden=false;
+const msgs=["Splitting the address into parts","Checking for tracking parameters","Looking for signs of a lookalike or redirect"];
+$("#st").textContent=msgs[0];msgs.forEach((m,i)=>setTimeout(()=>$("#st").textContent=m,i*dur/3));
+setTimeout(()=>{$("#scan").hidden=true;render(r);busy=false;$("#out").scrollIntoView({behavior:reduce?"auto":"smooth",block:"start"})},dur+250)}
+$("#f").addEventListener("submit",e=>{e.preventDefault();go($("#in").value)});
+$("#ex").onclick=()=>{const v="https://accounts.paypal.com.secure-check.example.top/signin?utm_source=newsletter&utm_medium=email&fbclid=IwAR3x9&next=https://example.org/home";$("#in").value=v;go(v)};
+</script>
+</body>
+</html>
